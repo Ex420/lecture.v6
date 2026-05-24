@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lecture Note-Taker</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f3f4f6; color: #111827; min-height: 100vh; padding: 24px 16px; }
+  .card { background: #fff; border-radius: 16px; max-width: 680px; margin: 0 auto; padding: 28px 24px; box-shadow: 0 2px 16px rgba(0,0,0,.08); }
+  h1 { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #6b7280; margin-bottom: 20px; }
+  .label { font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px; }
+  .speakers { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .spk-btn { padding: 6px 16px; border-radius: 20px; border: 2px solid; font-weight: 700; font-size: 13px; cursor: pointer; background: transparent; transition: all .15s; }
+  .controls { display: flex; gap: 10px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+  .btn { padding: 9px 22px; border-radius: 10px; border: none; font-weight: 700; font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .btn-primary { background: #6366f1; color: #fff; }
+  .btn-danger  { background: #ef4444; color: #fff; }
+  .btn-outline { background: transparent; border: 2px solid #6366f1; color: #6366f1; }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; animation: blink 1s infinite; }
+  .rec-label { color: #ef4444; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .tabs { display: flex; border-bottom: 2px solid #e5e7eb; margin-bottom: 16px; }
+  .tab { padding: 8px 18px; border: none; background: transparent; font-size: 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all .15s; }
+  .tab.active { color: #6366f1; font-weight: 700; border-bottom-color: #6366f1; }
+  .tab.inactive { color: #6b7280; }
+  .transcript { min-height: 320px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+  .empty { text-align: center; padding: 48px 20px; color: #6b7280; }
+  .empty-icon { font-size: 40px; margin-bottom: 14px; }
+  .empty strong { color: #111827; }
+  .seg { display: flex; gap: 10px; margin-bottom: 12px; align-items: flex-start; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-weight: 700; font-size: 11px; white-space: nowrap; min-width: 80px; text-align: center; }
+  .seg-text { font-size: 14px; line-height: 1.55; margin-bottom: 2px; }
+  .seg-time { font-size: 11px; color: #9ca3af; }
+  .interim { opacity: .45; }
+  .summary-box { background: #f9fafb; border-radius: 12px; padding: 18px 20px; max-height: 420px; overflow-y: auto; margin-bottom: 14px; }
+  .summary-box h2 { font-size: 16px; font-weight: 700; margin: 16px 0 6px; }
+  .summary-box h3 { font-size: 14px; font-weight: 700; margin: 12px 0 4px; }
+  .summary-box p  { font-size: 14px; color: #374151; line-height: 1.6; margin: 3px 0; }
+  .summary-box li-item { display: flex; gap: 6px; margin-bottom: 4px; font-size: 14px; color: #374151; line-height: 1.5; }
+  .error { background: #fee2e2; color: #dc2626; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+  .full { width: 100%; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🎙️ Lecture Note-Taker</h1>
+  <p class="subtitle">Transcribe, label speakers, and get AI-powered notes</p>
+
+  <div id="api-key-box" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;margin-bottom:18px">
+    <p style="font-size:12px;font-weight:700;color:#1d4ed8;margin-bottom:6px">🔑 Anthropic API Key</p>
+    <p style="font-size:12px;color:#3b82f6;margin-bottom:10px">Required for AI note generation. Get yours free at <a href="https://console.anthropic.com" target="_blank" style="color:#1d4ed8">console.anthropic.com</a>. Your key stays on your device only.</p>
+    <div style="display:flex;gap:8px">
+      <input id="api-key-input" type="password" placeholder="sk-ant-..." style="flex:1;padding:7px 12px;border-radius:8px;border:1px solid #93c5fd;font-size:13px;outline:none" />
+      <button onclick="saveKey()" style="padding:7px 14px;border-radius:8px;border:none;background:#3b82f6;color:#fff;font-weight:700;font-size:13px;cursor:pointer">Save</button>
+    </div>
+    <p id="key-status" style="font-size:12px;margin-top:6px;color:#6b7280"></p>
+  </div>
+
+  <div id="error-box" class="error" style="display:none"></div>
+
+  <p class="label">Who is speaking?</p>
+  <div class="speakers" id="speakers"></div>
+
+  <div class="controls">
+    <button class="btn btn-primary" id="rec-btn" onclick="toggleRec()">⏺ Start Recording</button>
+    <div class="rec-label" id="rec-indicator" style="display:none"><div class="rec-dot"></div> Recording</div>
+    <button class="btn btn-primary" id="gen-btn" style="display:none" onclick="generateNotes()">✨ Generate Notes</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-transcript" onclick="switchTab('transcript')">📝 Transcript</button>
+    <button class="tab inactive" id="tab-summary" onclick="switchTab('summary')">✨ Summary</button>
+  </div>
+
+  <div id="pane-transcript">
+    <div class="transcript" id="transcript">
+      <div class="empty" id="empty-msg">
+        <div class="empty-icon">🎓</div>
+        <p><strong>Ready to record</strong></p>
+        <p style="font-size:13px;margin-top:6px">Select who's speaking, then hit <strong>Start Recording</strong>.<br>Switch speakers as different people talk.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="pane-summary" style="display:none">
+    <div id="summary-empty" class="empty">
+      <div class="empty-icon">📋</div>
+      <p style="font-size:14px">Record your lecture, then click <strong>Generate Notes</strong>.</p>
+    </div>
+    <div id="summary-loading" class="empty" style="display:none">
+      <div class="empty-icon">⏳</div>
+      <p style="font-size:14px">Generating your lecture notes…</p>
+    </div>
+    <div id="summary-content" style="display:none">
+      <div class="summary-box" id="summary-box"></div>
+      <button class="btn btn-outline full" id="copy-btn" onclick="copyNotes()">📋 Copy Notes to Share</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SPEAKERS = [
+  { id: "professor", label: "Professor", color: "#6366f1" },
+  { id: "student1",  label: "Student 1", color: "#10b981" },
+  { id: "student2",  label: "Student 2", color: "#f59e0b" },
+  { id: "student3",  label: "Student 3", color: "#ef4444" },
+];
+
+let currentSpeaker = "professor";
+let isRecording = false;
+let segments = [];
+let rec = null;
+let summaryText = "";
+let apiKey = localStorage.getItem("lnt_api_key") || "";
+if (apiKey) { document.getElementById("api-key-input").value = apiKey; document.getElementById("key-status").textContent = "✅ Key loaded"; }
+
+function saveKey() {
+  apiKey = document.getElementById("api-key-input").value.trim();
+  localStorage.setItem("lnt_api_key", apiKey);
+  document.getElementById("key-status").textContent = apiKey ? "✅ Key saved!" : "⚠️ No key entered";
+}
+
+// Build speaker buttons
+const spkContainer = document.getElementById("speakers");
+SPEAKERS.forEach(s => {
+  const btn = document.createElement("button");
+  btn.className = "spk-btn";
+  btn.id = "spk-" + s.id;
+  btn.textContent = s.label;
+  btn.style.borderColor = s.color;
+  btn.style.color = s.color;
+  btn.onclick = () => selectSpeaker(s.id);
+  spkContainer.appendChild(btn);
+});
+selectSpeaker("professor");
+
+function selectSpeaker(id) {
+  currentSpeaker = id;
+  SPEAKERS.forEach(s => {
+    const btn = document.getElementById("spk-" + s.id);
+    btn.style.background = s.id === id ? s.color : "transparent";
+    btn.style.color = s.id === id ? "#fff" : s.color;
+  });
+}
+
+function sp(id) { return SPEAKERS.find(s => s.id === id) || SPEAKERS[0]; }
+
+function showError(msg) {
+  const el = document.getElementById("error-box");
+  el.textContent = msg;
+  el.style.display = msg ? "block" : "none";
+}
+
+function toggleRec() {
+  isRecording ? stopRec() : startRec();
+}
+
+function startRec() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { showError("Speech recognition not supported. Please use Chrome or Edge."); return; }
+  showError("");
+  rec = new SR();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.lang = "en-US";
+
+  rec.onresult = (e) => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) {
+        const txt = r[0].transcript.trim();
+        if (txt) {
+          segments.push({ id: Date.now() + Math.random(), speaker: currentSpeaker, text: txt, time: new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) });
+          renderTranscript();
+        }
+      } else { interim += r[0].transcript; }
+    }
+    renderInterim(interim);
+  };
+
+  rec.onend = () => { if (isRecording) rec.start(); };
+  rec.onerror = (e) => { if (e.error !== "aborted") showError("Mic error: " + e.error + ". Check that your browser has mic permission for this file."); };
+
+  rec.start();
+  isRecording = true;
+  document.getElementById("rec-btn").textContent = "⏹ Stop";
+  document.getElementById("rec-btn").className = "btn btn-danger";
+  document.getElementById("rec-indicator").style.display = "flex";
+  document.getElementById("gen-btn").style.display = "none";
+}
+
+function stopRec() {
+  isRecording = false;
+  rec?.stop();
+  document.getElementById("rec-btn").textContent = "⏺ Start Recording";
+  document.getElementById("rec-btn").className = "btn btn-primary";
+  document.getElementById("rec-indicator").style.display = "none";
+  renderInterim("");
+  if (segments.length) document.getElementById("gen-btn").style.display = "flex";
+}
+
+function renderTranscript() {
+  const box = document.getElementById("transcript");
+  document.getElementById("empty-msg")?.remove();
+  // Remove old interim
+  document.getElementById("interim-seg")?.remove();
+
+  segments.forEach(seg => {
+    if (document.getElementById("seg-" + seg.id)) return;
+    const s = sp(seg.speaker);
+    const div = document.createElement("div");
+    div.className = "seg"; div.id = "seg-" + seg.id;
+    div.innerHTML = `
+      <div style="padding-top:1px;min-width:80px">
+        <span class="badge" style="background:${s.color}22;color:${s.color}">${s.label}</span>
+      </div>
+      <div>
+        <p class="seg-text">${escHtml(seg.text)}</p>
+        <span class="seg-time">${seg.time}</span>
+      </div>`;
+    box.appendChild(div);
+  });
+  box.scrollTop = box.scrollHeight;
+
+  // Update tab label
+  document.getElementById("tab-transcript").textContent = `📝 Transcript (${segments.length})`;
+}
+
+function renderInterim(txt) {
+  document.getElementById("interim-seg")?.remove();
+  if (!txt) return;
+  const s = sp(currentSpeaker);
+  const box = document.getElementById("transcript");
+  const div = document.createElement("div");
+  div.className = "seg interim"; div.id = "interim-seg";
+  div.innerHTML = `
+    <div style="padding-top:1px;min-width:80px">
+      <span class="badge" style="background:${s.color}22;color:${s.color}">${s.label}</span>
+    </div>
+    <p class="seg-text" style="font-style:italic">${escHtml(txt)}</p>`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function switchTab(t) {
+  document.getElementById("pane-transcript").style.display = t === "transcript" ? "block" : "none";
+  document.getElementById("pane-summary").style.display   = t === "summary"    ? "block" : "none";
+  document.getElementById("tab-transcript").className = t === "transcript" ? "tab active" : "tab inactive";
+  document.getElementById("tab-summary").className    = t === "summary"    ? "tab active" : "tab inactive";
+}
+
+async function generateNotes() {
+  if (!segments.length) return;
+  switchTab("summary");
+  document.getElementById("summary-empty").style.display   = "none";
+  document.getElementById("summary-loading").style.display = "block";
+  document.getElementById("summary-content").style.display = "none";
+
+  const tx = segments.map(s => `[${sp(s.speaker).label}]: ${s.text}`).join("\n");
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {"Content-Type":"application/json","x-api-key": apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body: JSON.stringify({
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 1000,
+        system: "You are an expert academic note-taker. Given a lecture transcript with labeled speakers (Professor and Students), generate clean, well-structured lecture notes. Include: key topics and concepts, important definitions, notable student questions and the professor's answers, and key takeaways. Use markdown with ## headings and bullet points (- ). Be concise and clear. Do not include speaker labels in the output.",
+        messages: [{ role: "user", content: `Lecture transcript:\n\n${tx}\n\nGenerate clean lecture notes.` }],
+      }),
+    });
+    const d = await res.json();
+    if (d.error) {
+      summaryText = `⚠️ API Error: ${d.error.type} — ${d.error.message}`;
+    } else {
+      summaryText = d.content?.[0]?.text || "Could not generate notes (empty response).";
+    }
+  } catch (err) { summaryText = "Network error: " + err.message; }
+
+  document.getElementById("summary-loading").style.display = "none";
+  document.getElementById("summary-content").style.display = "block";
+  document.getElementById("summary-box").innerHTML = mdToHtml(summaryText);
+}
+
+function copyNotes() {
+  navigator.clipboard.writeText(summaryText).then(() => {
+    const btn = document.getElementById("copy-btn");
+    btn.textContent = "✅ Copied!";
+    btn.style.background = "#6366f1"; btn.style.color = "#fff";
+    setTimeout(() => { btn.textContent = "📋 Copy Notes to Share"; btn.style.background = "transparent"; btn.style.color = "#6366f1"; }, 2000);
+  });
+}
+
+function mdToHtml(md) {
+  return md.split("\n").map(line => {
+    if (line.startsWith("## "))  return `<h2>${esc(line.slice(3))}</h2>`;
+    if (line.startsWith("### ")) return `<h3>${esc(line.slice(4))}</h3>`;
+    if (line.startsWith("- ") || line.startsWith("• ")) return `<div class="li-item"><span>•</span><span>${esc(line.slice(2))}</span></div>`;
+    if (line.trim() === "") return `<div style="height:8px"></div>`;
+    return `<p>${esc(line).replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")}</p>`;
+  }).join("");
+}
+
+function esc(t) { return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function escHtml(t) { return esc(t); }
+</script>
+</body>
+</html>
